@@ -136,11 +136,43 @@ td.total {
 }
 #message.error { color: var(--danger); }
 #message.success { color: var(--success); }
+#fallback-banner {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  background: #4a3a1a;
+  border: 1px solid #c49a4a;
+  border-radius: 4px;
+  color: #ffd97a;
+  font-size: 0.9rem;
+}
 #vision-log {
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 0.75rem;
   color: var(--muted);
   margin-top: 0.5rem;
+}
+#frame-container {
+  margin-top: 1rem;
+  padding: 0.6rem;
+  background: #1a1a2e;
+  border-radius: 6px;
+  border: 1px solid #3a4170;
+}
+#frame-label {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 0.4rem;
+}
+#last-frame {
+  display: block;
+  max-width: 100%;
+  max-height: 50vh;
+  border-radius: 4px;
+}
+#no-frame-msg {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-style: italic;
 }
 
 /* Celebration overlay */

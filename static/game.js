@@ -13,12 +13,36 @@ const message = $("message");
 const verifyBtn = $("verify-btn");
 const throwBtn = $("throw-btn");
 const visionLog = $("vision-log");
+const fallbackBanner = $("fallback-banner");
+const previewBtn = $("preview-btn");
+const lastFrameImg = $("last-frame");
+const noFrameMsg = $("no-frame-msg");
 const celebration = $("celebration");
 const celebrationText = $("celebration-text");
 const busy = $("busy");
 
 let state = null;
 let actionInFlight = false;
+
+function refreshFrameImage(ts) {
+  // Cache-buster so the browser actually fetches the new frame.
+  lastFrameImg.src = `/api/last_frame.jpg?ts=${ts || Date.now()}`;
+  lastFrameImg.classList.remove("hidden");
+  noFrameMsg.classList.add("hidden");
+}
+
+function updateFallbackBanner(d) {
+  if (d.used_fallback) {
+    const models = (d.models_used || []).join(", ");
+    fallbackBanner.innerHTML =
+      "⚠️ Gemini Pro was unavailable — used Flash model" +
+      (models ? ` (${escapeHtml(models)})` : "") +
+      " for this count. Results may be less accurate.";
+    fallbackBanner.classList.remove("hidden");
+  } else {
+    fallbackBanner.classList.add("hidden");
+  }
+}
 
 // ---------------- setup screen ----------------
 
@@ -87,6 +111,8 @@ verifyBtn.onclick = async () => {
       return;
     }
     visionLog.textContent = `votes: [${d.votes.join(", ")}] → ${d.standing} standing`;
+    refreshFrameImage(d.frame_ts);
+    updateFallbackBanner(d);
     if (d.verified) {
       showMessage("All 10 pins up. Roll the ball!", "success");
     } else {
@@ -114,11 +140,32 @@ throwBtn.onclick = async () => {
       return;
     }
     visionLog.textContent = `votes: [${d.votes.join(", ")}] → ${d.event.standing} standing, ${d.event.knocked} knocked down`;
+    refreshFrameImage(d.frame_ts);
+    updateFallbackBanner(d);
     applyGameState({ state: "active", game: d.game });
     if (d.event.strike) showCelebration("STRIKE!", "strike");
     else if (d.event.spare) showCelebration("SPARE!", "spare");
     else if (d.event.game_over) showCelebration("GAME OVER", "strike");
     else showMessage(`${d.event.knocked} pins down, ${d.event.standing} left.`, "success");
+  } finally {
+    hideBusy();
+    actionInFlight = false;
+  }
+};
+
+previewBtn.onclick = async () => {
+  if (actionInFlight) return;
+  actionInFlight = true;
+  showBusy("Capturing preview…");
+  try {
+    const r = await fetch("/api/preview", { method: "POST" });
+    const d = await r.json();
+    if (!r.ok) {
+      showMessage(d.error || "preview failed", "error");
+      return;
+    }
+    refreshFrameImage(d.ts);
+    showMessage("Preview captured. Reposition the camera if needed.", "success");
   } finally {
     hideBusy();
     actionInFlight = false;
@@ -136,6 +183,9 @@ document.addEventListener("keydown", (e) => {
   } else if ((e.key === "v" || e.key === "V") && phase === "setup_pins") {
     e.preventDefault();
     verifyBtn.click();
+  } else if (e.key === "p" || e.key === "P") {
+    e.preventDefault();
+    previewBtn.click();
   }
 });
 
@@ -271,4 +321,9 @@ function escapeHtml(s) {
   const r = await fetch("/api/game");
   const d = await r.json();
   applyGameState(d);
+  // If a frame was captured before a page reload, show it.
+  try {
+    const head = await fetch("/api/last_frame.jpg", { method: "HEAD" });
+    if (head.ok) refreshFrameImage();
+  } catch (_) { /* ignore */ }
 })();

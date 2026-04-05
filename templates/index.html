@@ -33,6 +33,17 @@
         <button id="throw-btn" class="primary" type="button">
           Capture Throw <span class="key">[Space]</span>
         </button>
+        <button id="preview-btn" type="button">
+          Preview Camera <span class="key">[P]</span>
+        </button>
+      </div>
+      <div id="frame-container">
+        <div id="frame-label">Last captured frame</div>
+        <img id="last-frame" alt="last captured frame" class="hidden">
+        <div id="no-frame-msg">No image captured yet — press Preview Camera to check framing.</div>
+      </div>
+      <div id="fallback-banner" class="hidden">
+        ⚠️ Gemini Pro was unavailable — using faster but less accurate Flash model for this count.
       </div>
       <div id="vision-log"></div>
       <button id="new-game-btn" type="button">End &amp; start new game</button>

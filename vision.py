@@ -3,6 +3,7 @@
 import base64
 import re
 import sys
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
@@ -10,10 +11,19 @@ import cv2
 import requests
 
 GEMINI_MODEL = "gemini-2.5-pro"
-GEMINI_URL = (
-    f"https://generativelanguage.googleapis.com/v1beta/models/"
-    f"{GEMINI_MODEL}:generateContent"
-)
+GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"
+
+
+def _model_url(model: str) -> str:
+    return (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent"
+    )
+
+
+# HTTP status codes we should retry on (transient server-side / rate-limit issues).
+_RETRYABLE = {429, 500, 502, 503, 504}
+_MAX_ATTEMPTS = 4
 PROMPT = (
     "This image shows toy bowling pins (a full set has 10). Your task is "
     "to count ONLY the pins that are still STANDING UPRIGHT on their base.\n"
@@ -109,11 +119,39 @@ def _ask_gemini(jpeg_bytes: bytes, api_key: str):
             "thinkingConfig": {"thinkingBudget": 4096},
         },
     }
-    resp = requests.post(
-        GEMINI_URL, params={"key": api_key}, json=payload, timeout=60
-    )
-    if not resp.ok:
+
+    # Try the primary model with backoff, then fall back to Flash if Pro is
+    # unavailable. Each attempt doubles the wait: 1s, 2s, 4s.
+    attempts = [
+        (GEMINI_MODEL, 0.0),
+        (GEMINI_MODEL, 1.0),
+        (GEMINI_MODEL, 2.0),
+        (GEMINI_FALLBACK_MODEL, 0.0),
+    ]
+    last_err = None
+    for model, delay in attempts:
+        if delay:
+            time.sleep(delay)
+        try:
+            resp = requests.post(
+                _model_url(model),
+                params={"key": api_key},
+                json=payload,
+                timeout=60,
+            )
+        except requests.RequestException as e:
+            last_err = f"network error calling {model}: {e}"
+            continue
+        if resp.ok:
+            break
+        if resp.status_code in _RETRYABLE:
+            last_err = f"{model} api {resp.status_code}: {resp.text[:200]}"
+            continue
+        # Non-retryable error (auth, bad request, etc.) — fail fast.
         raise VisionError(f"gemini api {resp.status_code}: {resp.text}")
+    else:
+        raise VisionError(f"gemini unavailable after retries; last: {last_err}")
+    model_used = model
     data = resp.json()
     try:
         text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
@@ -122,10 +160,10 @@ def _ask_gemini(jpeg_bytes: bytes, api_key: str):
     for line in reversed(text.splitlines()):
         m = re.search(r"COUNT:\s*(\d+)", line)
         if m:
-            return int(m.group(1)), text
+            return int(m.group(1)), text, model_used
         stripped = line.strip().rstrip(".")
         if stripped.isdigit():
-            return int(stripped), text
+            return int(stripped), text, model_used
     raise VisionError(f"no count found in response: {text!r}")
 
 
@@ -147,10 +185,14 @@ def count_standing_pins(api_key: str, device: int = 0, samples: int = 3,
         results = list(pool.map(lambda j: _ask_gemini(j, api_key), jpegs))
     votes = [r[0] for r in results]
     reasonings = [r[1] for r in results]
+    models_used = [r[2] for r in results]
     winner, _ = Counter(votes).most_common(1)[0]
+    used_fallback = any(m != GEMINI_MODEL for m in models_used)
     return {
         "count": winner,
         "votes": votes,
         "reasonings": reasonings,
+        "models_used": models_used,
+        "used_fallback": used_fallback,
         "jpeg_bytes": jpegs[0],
     }
