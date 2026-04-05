@@ -18,22 +18,108 @@ strike/spare celebrations, and prompts players to reset pins between turns.
 - **Strike/spare celebrations** (CSS animations, offline-friendly).
 - **CLI tool** (`count_pins.py`) for one-shot pin counting from the webcam.
 
-## Setup
+## Setup on Ubuntu (fresh machine)
+
+Tested on Ubuntu 22.04 and 24.04.
+
+### 1. Install system dependencies
 
 ```bash
-sudo apt install python3-pip python3-venv v4l-utils
+sudo apt update
+sudo apt install -y git python3 python3-pip python3-venv v4l-utils \
+                    libgl1 libglib2.0-0
+```
+
+`libgl1` and `libglib2.0-0` are needed by OpenCV; `v4l-utils` lets you list
+your webcams.
+
+### 2. Give your user access to the webcam
+
+On Ubuntu, `/dev/video*` devices are owned by the `video` group. Add your
+user and log out/in (or reboot) for it to take effect:
+
+```bash
+sudo usermod -aG video $USER
+```
+
+Verify the webcam is detected:
+
+```bash
+v4l2-ctl --list-devices
+# should list something like "USB Camera ... /dev/video0"
+```
+
+### 3. Clone the repo and install Python dependencies
+
+```bash
+git clone https://github.com/npowell88/bowling.git
+cd bowling
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-
-export GEMINI_API_KEY=your_key_here   # https://aistudio.google.com/apikey
 ```
+
+### 4. Get a Gemini API key
+
+Create one at https://aistudio.google.com/apikey (free tier available). Then:
+
+```bash
+export GEMINI_API_KEY=your_key_here
+```
+
+To persist it across sessions, append that line to `~/.bashrc`.
+
+### 5. Test the webcam + vision pipeline
+
+```bash
+./count_pins.py --save /tmp/test.jpg
+# should print an integer (number of standing pins in the camera view)
+# inspect /tmp/test.jpg to confirm the webcam is framed correctly
+```
+
+If this works, the hard part is done.
 
 ## Run the scoreboard
 
 ```bash
 python app.py
-# open http://localhost:5000
+# open http://localhost:5000 in a browser
+```
+
+The app binds to `0.0.0.0:5000` by default, so you can also open it from
+another device on the same network at `http://<host-ip>:5000`. If you have a
+firewall enabled (`ufw`), allow the port:
+
+```bash
+sudo ufw allow 5000/tcp
+```
+
+### Optional: run on boot (systemd)
+
+Create `/etc/systemd/system/bowling.service`:
+
+```ini
+[Unit]
+Description=Toy Bowling Scoreboard
+After=network.target
+
+[Service]
+Type=simple
+User=YOUR_USERNAME
+WorkingDirectory=/home/YOUR_USERNAME/bowling
+Environment=GEMINI_API_KEY=your_key_here
+ExecStart=/home/YOUR_USERNAME/bowling/.venv/bin/python app.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then:
+
+```bash
+sudo systemctl enable --now bowling
+sudo systemctl status bowling
 ```
 
 Environment variables:
