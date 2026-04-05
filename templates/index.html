@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Toy Bowling</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <h1>🎳 Toy Bowling</h1>
+
+  <!-- Setup screen -->
+  <section id="setup" class="hidden">
+    <h2>New Game</h2>
+    <p>Enter player names (1–6):</p>
+    <div id="player-inputs"></div>
+    <button id="add-player-btn" type="button">+ Add player</button>
+    <button id="start-game-btn" class="primary" type="button">Start game</button>
+  </section>
+
+  <!-- Game screen -->
+  <section id="game" class="hidden">
+    <div id="scoreboard"></div>
+
+    <div id="status-panel">
+      <div id="current-turn"></div>
+      <div id="pin-icon-row"></div>
+      <div id="message"></div>
+      <div id="actions">
+        <button id="verify-btn" class="primary" type="button">
+          Pins Ready <span class="key">[V]</span>
+        </button>
+        <button id="throw-btn" class="primary" type="button">
+          Capture Throw <span class="key">[Space]</span>
+        </button>
+      </div>
+      <div id="vision-log"></div>
+      <button id="new-game-btn" type="button">End &amp; start new game</button>
+    </div>
+  </section>
+
+  <!-- Celebration overlay -->
+  <div id="celebration" class="hidden">
+    <div id="celebration-text"></div>
+  </div>
+
+  <!-- Busy spinner -->
+  <div id="busy" class="hidden">
+    <div class="spinner"></div>
+    <div id="busy-msg">Analyzing image…</div>
+  </div>
+
+  <script src="{{ url_for('static', filename='game.js') }}"></script>
+</body>
+</html>
